@@ -64,10 +64,6 @@ docker compose down -v
 docker compose up --build -d
 ```
 
-## Что смотреть на защите
-
-Три контрольные панели: `SYN-P-012` (SIP), `SYN-N-023` (перезагрузки), `SYN-A-003` (молчит). Разбор — `docs/defense.md`, схема — `docs/architecture.md`.
-
 ## Лабораторные в этом репозитории
 
 1. Docker Compose, volumes, сеть, Jupyter как научная добавка.
@@ -78,5 +74,3 @@ docker compose up --build -d
 6. Генератор событий и анализатор риска, retry и circuit breaker.
 7. pytest, `/metrics`, VictoriaMetrics, `docs/testing.md`.
 8. gateway на порту 80, документация, чек-лист защиты.
-
-Сдача в ИнфоУПро: первая строка комментария — ссылка на публичный репозиторий, вторая — хеш коммита.
