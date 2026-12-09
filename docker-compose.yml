@@ -1,0 +1,143 @@
+version: "3.8"
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  consul:
+    image: hashicorp/consul:1.20
+    command: agent -dev -client=0.0.0.0 -ui
+    ports:
+      - "8500:8500"
+    networks:
+      - app-network
+
+  backend:
+    build: ./backend
+    ports:
+      - "5000:5000"
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+      CONSUL_URL: http://consul:8500
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost,http://localhost:3000,http://127.0.0.1:5000}
+      GENERATOR_API_KEY: ${GENERATOR_API_KEY:-}
+      SKIP_SEED: "1"
+      SERVICE_ADDRESS: backend:5000
+      HEALTH_URL: http://backend:5000/api/health
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - app-network
+
+  notebook:
+    image: jupyter/datascience-notebook:latest
+    ports:
+      - "8888:8888"
+    volumes:
+      - ./notebooks:/home/jovyan/work
+    environment:
+      JUPYTER_TOKEN: ${JUPYTER_TOKEN}
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  generator:
+    build: ./generator
+    environment:
+      BACKEND_URL: http://backend:5000
+      CONSUL_URL: http://consul:8500
+      GENERATOR_API_KEY: ${GENERATOR_API_KEY:-}
+      INTERVAL_SEC: "5"
+      SERVICE_ADDRESS: generator:8000
+    depends_on:
+      - backend
+      - consul
+    networks:
+      - app-network
+
+  analyzer:
+    build:
+      context: .
+      dockerfile: analyzer/Dockerfile
+    environment:
+      BACKEND_URL: http://backend:5000
+      CONSUL_URL: http://consul:8500
+      INTERVAL_SEC: "20"
+      SERVICE_ADDRESS: analyzer:8001
+    depends_on:
+      - backend
+      - consul
+    networks:
+      - app-network
+
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.110.0
+    command:
+      - "-promscrape.config=/etc/vmetrics/scrape.yml"
+      - "-storageDataPath=/storage"
+      - "-httpListenAddr=:8428"
+    volumes:
+      - vmdata:/storage
+      - ./monitoring/scrape.yml:/etc/vmetrics/scrape.yml:ro
+    ports:
+      - "8428:8428"
+    depends_on:
+      - backend
+    networks:
+      - app-network
+
+  gateway:
+    build: ./gateway
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - app-network
+
+volumes:
+  pgdata:
+  vmdata:
+
+networks:
+  app-network:
+    driver: bridge

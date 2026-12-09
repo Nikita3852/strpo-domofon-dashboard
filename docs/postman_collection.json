@@ -1,0 +1,73 @@
+{
+  "info": {
+    "name": "STRPO panel dashboard",
+    "description": "CRUD учебного журнала панелей. Импорт в Postman: File → Import.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost" },
+    { "key": "eventId", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/health" }
+    },
+    {
+      "name": "List panels",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/panels" }
+    },
+    {
+      "name": "Update panel firmware",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"firmware\": \"3.2.1\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/panels/SYN-A-001"
+      }
+    },
+    {
+      "name": "Create event",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"panel_code\": \"SYN-A-001\",\n  \"event_type\": \"door_open\",\n  \"severity\": \"info\",\n  \"message\": \"проверка Postman\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/events"
+      }
+    },
+    {
+      "name": "Get event",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/events/{{eventId}}" }
+    },
+    {
+      "name": "Update event",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"message\": \"исправлено в Postman\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/events/{{eventId}}"
+      }
+    },
+    {
+      "name": "Delete event",
+      "request": { "method": "DELETE", "url": "{{baseUrl}}/api/v1/events/{{eventId}}" }
+    },
+    {
+      "name": "Aggregate",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/metrics/aggregate?interval=hour" }
+    },
+    {
+      "name": "Risk",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/risk" }
+    }
+  ]
+}

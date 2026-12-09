@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Надёжность IoT-панелей — учебный стенд</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root { font-family: Segoe UI, sans-serif; color: #1b2430; background: #eef2f6; }
+    body { margin: 0; padding: 20px 24px 48px; }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    h2 { font-size: 16px; margin: 24px 0 10px; }
+    .muted { color: #5b6775; margin: 0 0 16px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
+    .badge { display: inline-block; background: #e8f3ee; color: #1b6b4a; padding: 3px 10px; border-radius: 999px; font-size: 12px; }
+    .badge.bad { background: #fde8e8; color: #a32020; }
+    .badge.warn { background: #fff4d6; color: #8a5a00; }
+    .cards { display: flex; gap: 12px; flex-wrap: wrap; }
+    .card { background: #fff; border-radius: 10px; padding: 14px 18px; min-width: 130px; box-shadow: 0 1px 3px #0001; }
+    .card b { font-size: 24px; display: block; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .panel { background: #fff; border-radius: 10px; padding: 12px 14px; box-shadow: 0 1px 3px #0001; }
+    table { width: 100%; border-collapse: collapse; background: #fff; box-shadow: 0 1px 3px #0001; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #eef1f4; font-size: 13px; }
+    th { background: #eef3f8; }
+    .err { color: #a32020; font-weight: 600; }
+    .ok { color: #1b6b4a; }
+    button { border: 0; background: #1b4f8a; color: #fff; padding: 8px 12px; border-radius: 8px; cursor: pointer; }
+    button.secondary { background: #5b6775; }
+    .banner { padding: 12px 14px; background: #fff4d6; border-radius: 8px; margin: 8px 0 16px; }
+    .banner.error { background: #fde8e8; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <h1>Надёжность IoT-панелей домофонии</h1>
+  <p class="muted">
+    Учебный стенд. Вопрос исследования: можно ли по потоку событий увидеть отказ раньше жалобы.
+    Дворы и IP выдуманы (TEST-NET-1).
+    <span class="badge" id="health">проверка API…</span>
+  </p>
+  <div class="row">
+    <button id="reload">Обновить</button>
+    <button class="secondary" id="demo">Режим презентации: выкл</button>
+    <a href="/api/docs">Swagger API</a>
+  </div>
+  <div id="status"></div>
+  <div class="cards">
+    <div class="card"><span>Панелей</span><b id="n-panels">—</b></div>
+    <div class="card"><span>Событий</span><b id="n-events">—</b></div>
+    <div class="card"><span>В зоне риска</span><b id="n-risk">—</b></div>
+    <div class="card"><span>Источник</span><b>синтетика</b></div>
+  </div>
+  <div class="grid">
+    <div class="panel">
+      <h2>События по времени</h2>
+      <canvas id="chart-time" height="140"></canvas>
+    </div>
+    <div class="panel">
+      <h2>Аварийные события по панелям</h2>
+      <canvas id="chart-err" height="140"></canvas>
+    </div>
+  </div>
+  <h2>Панели</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Код</th><th>Вендор</th><th>Прошивка</th><th>Учебный двор</th>
+        <th>IP</th><th>Событий</th><th>Ошибок</th><th>Риск</th><th>Балл</th><th>Последнее</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <h2>Сервисы (service discovery)</h2>
+  <p class="muted">Consul, если поднят; иначе локальная таблица реестра.</p>
+  <table>
+    <thead><tr><th>ID</th><th>Имя</th><th>Адрес</th><th>Метки</th><th>Источник</th></tr></thead>
+    <tbody id="services"></tbody>
+  </table>
+
+  <script src="/dashboard.js"></script>
+  <script>
+    const state = { demo: false, charts: {}, timer: null };
+
+    function banner(text, kind) {
+      const el = document.getElementById("status");
+      if (!text) { el.innerHTML = ""; return; }
+      el.innerHTML = `<div class="banner ${kind || ""}">${text}</div>`;
+    }
+
+    async function load() {
+      banner("Загрузка данных…");
+      const health = await fetch("/api/health").then(r => r.json()).catch(() => ({ ok: false }));
+      const badge = document.getElementById("health");
+      badge.textContent = health.ok ? "API и БД работают" : "нет связи с API";
+      badge.className = "badge" + (health.ok ? "" : " bad");
+      if (!health.ok) {
+        banner("API недоступен. Проверьте бэкенд.", "error");
+        return;
+      }
+      const [stats, data, risk, agg, services] = await Promise.all([
+        fetch("/api/v1/stats").then(r => r.json()),
+        fetch("/api/v1/panels").then(r => r.json()),
+        fetch("/api/v1/risk").then(r => r.json()),
+        fetch("/api/v1/metrics/aggregate?interval=hour").then(r => r.json()),
+        fetch("/discovery/services").then(r => r.json()).catch(() => ({ items: [] })),
+      ]);
+      banner("");
+      document.getElementById("n-panels").textContent = stats.panels;
+      document.getElementById("n-events").textContent = stats.events;
+      const reason = Object.fromEntries(risk.items.map(x => [x.code, x]));
+      const risky = risk.items.filter(x => x.reason !== "норма").length;
+      document.getElementById("n-risk").textContent = risky;
+      document.getElementById("rows").innerHTML = data.items.map(p => {
+        const r = reason[p.code] || {};
+        return `<tr>
+          <td>${p.code}</td>
+          <td>${p.vendor}</td>
+          <td>${p.firmware}</td>
+          <td>${p.courtyard}</td>
+          <td>${p.fake_ip}</td>
+          <td>${p.events_count}</td>
+          <td class="${p.error_count > 0 ? "err" : "ok"}">${p.error_count}</td>
+          <td class="${reasonClass(r.reason)}">${r.reason || "—"}</td>
+          <td>${r.score ?? "—"}</td>
+          <td>${p.last_event_at ? new Date(p.last_event_at).toLocaleString("ru-RU") : "нет"}</td>
+        </tr>`;
+      }).join("");
+
+      document.getElementById("services").innerHTML = (services.items || []).map(s =>
+        `<tr><td>${s.id}</td><td>${s.name || ""}</td><td>${s.address || ""}</td>
+         <td>${(s.tags || []).join(", ")}</td><td>${s.source || ""}</td></tr>`
+      ).join("") || `<tr><td colspan="5">пока никто не зарегистрировался</td></tr>`;
+
+      const series = seriesFromAggregate(agg.items);
+      draw("chart-time", "line", series.labels, series.values, "событий");
+
+      const errLabels = data.items.map(p => p.code);
+      const errValues = data.items.map(p => p.error_count);
+      draw("chart-err", "bar", errLabels, errValues, "ошибок");
+    }
+
+    function draw(id, type, labels, values, label) {
+      const ctx = document.getElementById(id);
+      if (state.charts[id]) state.charts[id].destroy();
+      state.charts[id] = new Chart(ctx, {
+        type,
+        data: { labels, datasets: [{ label, data: values, borderColor: "#1b4f8a", backgroundColor: "#1b4f8a55" }] },
+        options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { maxRotation: 45 } } } }
+      });
+    }
+
+    document.getElementById("reload").onclick = () => load().catch(err => banner(String(err), "error"));
+    document.getElementById("demo").onclick = () => {
+      state.demo = !state.demo;
+      document.getElementById("demo").textContent = "Режим презентации: " + (state.demo ? "вкл" : "выкл");
+      if (state.demo && state.timer) { clearInterval(state.timer); state.timer = null; }
+      if (!state.demo) state.timer = setInterval(() => load().catch(() => {}), 15000);
+    };
+    load().catch(err => banner(String(err), "error"));
+    state.timer = setInterval(() => { if (!state.demo) load().catch(() => {}); }, 15000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+flask>=3.0
+flask-cors
+flask-limiter
+marshmallow
+sqlalchemy>=2.0
+psycopg2-binary
+alembic
+gunicorn
+prometheus-client
+requests
+tenacity
+pytest
+pytest-cov

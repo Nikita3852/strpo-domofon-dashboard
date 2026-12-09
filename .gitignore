@@ -1,0 +1,32 @@
+# secrets and local env
+.env
+*.env.local
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+htmlcov/
+.coverage
+coverage.xml
+
+# node / frontend build
+node_modules/
+dist/
+.cache/
+
+# docker / data
+pgdata/
+data/*.db
+*.log
+
+# ide
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# jupyter
+notebooks/.ipynb_checkpoints/
