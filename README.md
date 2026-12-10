@@ -64,13 +64,4 @@ docker compose down -v
 docker compose up --build -d
 ```
 
-## Лабораторные в этом репозитории
 
-1. Docker Compose, volumes, сеть, Jupyter как научная добавка.
-2. SQLAlchemy-модели, Alembic `backend/alembic`, схема `docs/db_schema.md`.
-3. REST `/api/v1`, Marshmallow, OpenAPI `/api/docs`, агрегация рядов.
-4. Витрина с графиками Chart.js, состояния загрузка/ошибка, прокси nginx.
-5. Consul + регистрация и `/discovery/services`.
-6. Генератор событий и анализатор риска, retry и circuit breaker.
-7. pytest, `/metrics`, VictoriaMetrics, `docs/testing.md`.
-8. gateway на порту 80, документация, чек-лист защиты.
